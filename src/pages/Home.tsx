@@ -11,6 +11,7 @@ import {
   exportStateToJson,
   importStateFromFile,
 } from '../lib/storage';
+import { useConfirm } from '../hooks/useConfirm';
 
 export default function Home() {
   const { events, participants, setViewDate, importState, resetState } = useCalendarStore();
@@ -21,6 +22,7 @@ export default function Home() {
   const [initialEnd, setInitialEnd] = useState<string | undefined>(undefined);
   const [freeSlotOpen, setFreeSlotOpen] = useState(false);
   const importFileRef = useRef<HTMLInputElement>(null);
+  const { showConfirm, showAlert, node: confirmNode } = useConfirm();
 
   const openEventEditor = (eventId: string, instanceDate: string) => {
     const ev = events.find((x) => x.id === eventId) ?? null;
@@ -59,22 +61,30 @@ export default function Home() {
     if (!file) return;
     try {
       const loaded = await importStateFromFile(file);
-      if (
-        confirm(
-          `导入 ${loaded.events.length} 个事件和 ${loaded.participants.length} 个参与者？当前数据将被覆盖。`
-        )
-      ) {
-        importState(loaded.events, loaded.participants);
-      }
+      const ok = await showConfirm({
+        title: '确认导入数据',
+        message: `将导入 ${loaded.events.length} 个事件和 ${loaded.participants.length} 个参与者。\n当前数据将被覆盖，确定继续吗？`,
+        tone: 'default',
+        confirmText: '导入',
+      });
+      if (ok) importState(loaded.events, loaded.participants);
     } catch {
-      alert('导入失败：文件格式错误');
+      await showAlert({
+        title: '导入失败',
+        message: '文件格式错误或内容损坏，请检查后重试。',
+        tone: 'danger',
+      });
     }
   };
 
-  const handleClear = () => {
-    if (confirm('确定要清空所有日程和参与者数据吗？此操作不可撤销。')) {
-      resetState();
-    }
+  const handleClear = async () => {
+    const ok = await showConfirm({
+      title: '清空所有数据？',
+      message: '此操作将删除全部日程和参与者，且不可撤销。\n建议先使用「导出」保存一份备份。',
+      tone: 'danger',
+      confirmText: '确定清空',
+    });
+    if (ok) resetState();
   };
 
   return (
@@ -114,6 +124,8 @@ export default function Home() {
         onClose={() => setFreeSlotOpen(false)}
         onJumpTo={jumpTo}
       />
+
+      {confirmNode}
     </div>
   );
 }
